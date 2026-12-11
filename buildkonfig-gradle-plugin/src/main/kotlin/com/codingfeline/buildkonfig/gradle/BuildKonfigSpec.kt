@@ -59,7 +59,16 @@ fun checkTargetSpecificFields(defaultConfig: TargetConfig, targetConfig: TargetC
     val result = TargetConfig(targetConfig.name)
 
     val checked = targetConfig.fieldSpecs.mapValues { (name, spec) ->
-        spec.copy(isTargetSpecific = !defaultConfig.fieldSpecs.containsKey(name))
+        val commonSpec = defaultConfig.fieldSpecs[name]
+        if (commonSpec == null) {
+            spec.copy(isTargetSpecific = true)
+        } else {
+            // This field overrides a common declaration. `expect`/`actual` declarations must
+            // have matching visibility, so the effective common field decides whether the
+            // property is internal — a target that only overrides the value cannot widen or
+            // narrow the visibility of the common declaration.
+            spec.copy(isTargetSpecific = false, isInternal = commonSpec.isInternal)
+        }
     }
 
     result.fieldSpecs.putAll(checked)

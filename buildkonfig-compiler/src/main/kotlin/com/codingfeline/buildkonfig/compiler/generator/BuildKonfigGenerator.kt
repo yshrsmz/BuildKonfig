@@ -79,6 +79,9 @@ abstract class BuildKonfigGenerator(
                     if (fieldSpec.const) {
                         spec.addModifiers(KModifier.CONST)
                     }
+                    if (fieldSpec.isInternal) {
+                        spec.addModifiers(KModifier.INTERNAL)
+                    }
                     return spec.build()
                 }
             }
@@ -103,9 +106,12 @@ abstract class BuildKonfigGenerator(
                 fileSuppressions = listOf(REDUNDANT_VISIBILITY_MODIFIER, EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA)
             ) {
                 override fun generateProp(fieldSpec: FieldSpec): PropertySpec {
-                    return PropertySpec.builder(fieldSpec.name, fieldSpec.typeName)
+                    val spec = PropertySpec.builder(fieldSpec.name, fieldSpec.typeName)
                         .addModifiers(*propertyModifiers.toTypedArray())
-                        .build()
+                    if (fieldSpec.isInternal) {
+                        spec.addModifiers(KModifier.INTERNAL)
+                    }
+                    return spec.build()
                 }
             }
         }
@@ -138,6 +144,10 @@ abstract class BuildKonfigGenerator(
 
                     if (fieldSpec.const) {
                         spec.addModifiers(KModifier.CONST)
+                    }
+
+                    if (fieldSpec.isInternal) {
+                        spec.addModifiers(KModifier.INTERNAL)
                     }
 
                     return spec.build()

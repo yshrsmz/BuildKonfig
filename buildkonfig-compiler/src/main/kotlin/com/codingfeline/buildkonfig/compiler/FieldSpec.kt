@@ -11,6 +11,7 @@ data class FieldSpec(
     val isTargetSpecific: Boolean = false,
     val nullable: Boolean = false,
     val const: Boolean = false,
+    val isInternal: Boolean = false,
 ) : Serializable {
 
     init {
