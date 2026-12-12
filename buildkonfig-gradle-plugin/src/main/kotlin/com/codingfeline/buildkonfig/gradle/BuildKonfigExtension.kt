@@ -1,6 +1,8 @@
 package com.codingfeline.buildkonfig.gradle
 
 import com.codingfeline.buildkonfig.compiler.DEFAULT_KONFIG_OBJECT_NAME
+import org.gradle.api.Action
+import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.logging.Logger
 import org.gradle.api.model.ObjectFactory
@@ -23,7 +25,20 @@ abstract class BuildKonfigExtension @Inject constructor(
      */
     abstract val flavorPropertiesFile: RegularFileProperty
 
+    /**
+     * Additional objects, each generated with the registered name. Their `packageName` defaults
+     * to this extension's `packageName`.
+     */
+    val konfigs: NamedDomainObjectContainer<KonfigSpec> =
+        objects.domainObjectContainer(KonfigSpec::class.java) { name ->
+            objects.newInstance(KonfigSpec::class.java, name, logger)
+        }
+
     init {
         objectName.convention(DEFAULT_KONFIG_OBJECT_NAME)
+        konfigs.configureEach { it.packageName.convention(packageName) }
     }
+
+    @Suppress("unused")
+    fun konfigs(config: Action<NamedDomainObjectContainer<KonfigSpec>>) = config.execute(konfigs)
 }

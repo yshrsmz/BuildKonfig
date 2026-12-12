@@ -98,7 +98,7 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
         // or a single-target Kotlin project. Both code paths run in afterEvaluate so the
         // user's DSL block and any KMP target registrations have already completed.
         project.afterEvaluate {
-            val definitions = listOf(extension.toKonfigObjectDefinition())
+            val definitions = extension.konfigObjectDefinitions(project)
             val kmpExtension = project.extensions.findByType(KotlinMultiplatformExtension::class.java)
             if (kmpExtension != null) {
                 configureMultiplatform(project, extension, definitions, task, kmpExtension)
@@ -153,10 +153,16 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
             }
         }
 
-        if (definitions.any { it.dsl.targetConfigs.isNotEmpty() }) {
+        if (extension.targetConfigs.isNotEmpty()) {
             project.logger.warn(
                 "BuildKonfig: targetConfigs are ignored in non-multiplatform projects (project '${project.path}'). " +
                     "Use defaultConfigs instead."
+            )
+        }
+        extension.konfigs.filter { it.targetConfigs.isNotEmpty() }.forEach { spec ->
+            project.logger.warn(
+                "BuildKonfig: targetConfigs of konfigs '${spec.name}' are ignored in non-multiplatform projects " +
+                    "(project '${project.path}'). Use defaultConfigs instead."
             )
         }
 
@@ -256,6 +262,35 @@ private class KonfigObjectDefinition(
         it.targetConfigFiles.set(targetConfigFiles)
     }
 }
+
+/**
+ * The objects to generate: the top-level one, then each of [BuildKonfigExtension.konfigs].
+ *
+ * The top-level object is left out when the top-level DSL is not used at all and `konfigs` has
+ * entries, so a build that only registers `konfigs` gets no warning about missing top-level
+ * `defaultConfigs`.
+ */
+private fun BuildKonfigExtension.konfigObjectDefinitions(project: Project): List<KonfigObjectDefinition> {
+    val registered = konfigs.toList()
+    registered.forEach { spec ->
+        if (!spec.defaultConfigs.containsKey(DEFAULT_FLAVOR)) {
+            throw GradleException(
+                "BuildKonfig: konfigs '${spec.name}' has no non-flavored defaultConfigs. " +
+                    "Add a defaultConfigs { ... } block without a flavor to it."
+            )
+        }
+    }
+
+    val usesTopLevel = defaultConfigs.isNotEmpty() || targetConfigs.isNotEmpty() || registered.isEmpty()
+    val topLevel = if (usesTopLevel) listOf(toKonfigObjectDefinition()) else emptyList()
+    return topLevel + registered.map { it.toKonfigObjectDefinition(project) }
+}
+
+private fun KonfigSpec.toKonfigObjectDefinition(project: Project) = KonfigObjectDefinition(
+    dsl = this,
+    objectName = project.provider { name },
+    exposeObject = visibility.map { it == Visibility.PUBLIC },
+)
 
 private fun BuildKonfigExtension.toKonfigObjectDefinition() = KonfigObjectDefinition(
     dsl = this,

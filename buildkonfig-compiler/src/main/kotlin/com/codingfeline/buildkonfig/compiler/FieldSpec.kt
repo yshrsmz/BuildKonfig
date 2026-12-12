@@ -15,7 +15,7 @@ data class FieldSpec(
 
     init {
         require(name.isNotEmpty()) { "buildConfigField name must not be empty" }
-        require(name.matches(VALID_IDENTIFIER_REGEX)) {
+        require(isValidIdentifier(name)) {
             "buildConfigField name '$name' is not a valid Kotlin identifier. " +
                 "It must start with a letter or underscore, followed by letters, digits, or underscores."
         }
@@ -40,8 +40,4 @@ data class FieldSpec(
 
     val template: String
         get() = with(type) { if (nullable && value == null) "%L" else _template }
-
-    companion object {
-        private val VALID_IDENTIFIER_REGEX = Regex("^[a-zA-Z_][a-zA-Z0-9_]*$")
-    }
 }
