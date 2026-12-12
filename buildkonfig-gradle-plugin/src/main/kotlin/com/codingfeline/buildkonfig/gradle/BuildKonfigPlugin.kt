@@ -273,7 +273,7 @@ fun decideOutputs(
     project: Project,
     kmpExtension: KotlinMultiplatformExtension,
     targetConfigs: Map<String, TargetConfig>,
-    forceExpectActual: Boolean = false
+    forceExpectActual: Boolean,
 ): Map<String, TargetConfigInput> {
     return kmpExtension.sources()
         .fold(emptyMap()) { acc, source ->

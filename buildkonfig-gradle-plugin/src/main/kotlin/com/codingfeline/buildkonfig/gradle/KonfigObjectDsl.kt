@@ -24,40 +24,25 @@ abstract class KonfigObjectDsl(
     private val configFactory = TargetConfigFactory(objects, logger)
 
     @Suppress("unused")
-    fun defaultConfigs(config: Action<TargetConfigDsl>) {
-        defaultConfigs.computeIfAbsent("") { createNewTargetConfig() }
-            .let {
-                config.execute(it)
-                it.flavor = ""
-            }
-    }
+    fun defaultConfigs(config: Action<TargetConfigDsl>) = defaultConfigs(DEFAULT_FLAVOR, config)
 
     @Suppress("unused")
     fun defaultConfigs(flavor: String, config: Action<TargetConfigDsl>) {
-        defaultConfigs.computeIfAbsent(flavor) { createNewTargetConfig() }
-            .let {
-                config.execute(it)
-                it.flavor = flavor
-            }
+        val targetConfig = defaultConfigs.computeIfAbsent(flavor) { configFactory.create("defaults") }
+        config.execute(targetConfig)
+        targetConfig.flavor = flavor
     }
 
     @Suppress("unused")
-    fun targetConfigs(config: Action<NamedDomainObjectContainer<TargetConfigDsl>>) {
-        val container = targetConfigs.computeIfAbsent("") { createTargetConfigContainer() }
-        config.execute(container)
-        container.forEach { it.flavor = "" }
-    }
+    fun targetConfigs(config: Action<NamedDomainObjectContainer<TargetConfigDsl>>) =
+        targetConfigs(DEFAULT_FLAVOR, config)
 
     @Suppress("unused")
     fun targetConfigs(flavor: String, config: Action<NamedDomainObjectContainer<TargetConfigDsl>>) {
-        val container = targetConfigs.computeIfAbsent(flavor) { createTargetConfigContainer() }
+        val container = targetConfigs.computeIfAbsent(flavor) {
+            objects.domainObjectContainer(TargetConfigDsl::class.java, configFactory)
+        }
         config.execute(container)
         container.forEach { it.flavor = flavor }
     }
-
-    private fun createNewTargetConfig(): TargetConfigDsl =
-        objects.newInstance(TargetConfigDsl::class.java, "defaults", logger)
-
-    private fun createTargetConfigContainer(): NamedDomainObjectContainer<TargetConfigDsl> =
-        objects.domainObjectContainer(TargetConfigDsl::class.java, configFactory)
 }

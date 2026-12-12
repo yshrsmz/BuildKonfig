@@ -88,6 +88,8 @@ abstract class BuildKonfigTask : DefaultTask() {
 
         val outputs = outputDirectories.get()
         val commonName = commonSourceSetName.get()
+        val hasJsTarget = this.hasJsTarget.get()
+        val buildKonfigLogger = logger.toBuildKonfigLogger()
         konfigObjects.get().forEach { konfigObject ->
             val resolvedConfigs = konfigObject.targetConfigFiles.get().mapValues { (name, input) ->
                 ResolvedTargetConfigFile(
@@ -102,10 +104,10 @@ abstract class BuildKonfigTask : DefaultTask() {
                 exposeObject = konfigObject.exposeObject.get(),
                 commonConfig = resolvedConfigs.getValue(commonName),
                 targetConfigs = resolvedConfigs.filter { it.key != commonName }.values.toList(),
-                hasJsTarget = hasJsTarget.get()
+                hasJsTarget = hasJsTarget
             )
 
-            BuildKonfigEnvironment(data).generateConfigs(logger.toBuildKonfigLogger())
+            BuildKonfigEnvironment(data).generateConfigs(buildKonfigLogger)
         }
     }
 }

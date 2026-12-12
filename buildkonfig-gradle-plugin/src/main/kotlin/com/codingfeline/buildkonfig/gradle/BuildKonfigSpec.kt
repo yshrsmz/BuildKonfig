@@ -40,8 +40,8 @@ abstract class KonfigObjectInput {
 
 fun KonfigObjectDsl.mergeConfigs(
     logger: BuildKonfigLogger,
-    flavor: Flavor = DEFAULT_FLAVOR,
-    commonSourceSetName: String = COMMON_SOURCESET_NAME,
+    flavor: Flavor,
+    commonSourceSetName: String,
 ): Map<String, TargetConfig>? {
     if (!defaultConfigs.containsKey(DEFAULT_FLAVOR)) {
         logger.warn("BuildKonfig: non-flavored defaultConfigs is not provided. Skipping code generation.")
