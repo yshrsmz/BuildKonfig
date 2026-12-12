@@ -8,6 +8,7 @@ import com.codingfeline.buildkonfig.compiler.TargetConfig
 import com.codingfeline.buildkonfig.compiler.TargetName
 import com.codingfeline.buildkonfig.gradle.kotlin.sources
 import org.gradle.api.GradleException
+import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.RegularFile
@@ -20,6 +21,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinBasePlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 
 typealias Flavor = String
 
@@ -96,11 +98,12 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
         // or a single-target Kotlin project. Both code paths run in afterEvaluate so the
         // user's DSL block and any KMP target registrations have already completed.
         project.afterEvaluate {
+            val definitions = listOf(extension.toKonfigObjectDefinition())
             val kmpExtension = project.extensions.findByType(KotlinMultiplatformExtension::class.java)
             if (kmpExtension != null) {
-                configureMultiplatform(project, extension, task, kmpExtension)
+                configureMultiplatform(project, extension, definitions, task, kmpExtension)
             } else {
-                configureSinglePlatform(project, extension, task)
+                configureSinglePlatform(project, extension, definitions, task)
             }
         }
     }
@@ -108,62 +111,33 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
     private fun configureMultiplatform(
         project: Project,
         extension: BuildKonfigExtension,
+        definitions: List<KonfigObjectDefinition>,
         task: TaskProvider<BuildKonfigTask>,
         kmpExtension: KotlinMultiplatformExtension,
     ) {
-        val flavor = project.findFlavor(extension)
-
         val hasJsTarget = kmpExtension.targets.any { t -> t.platformType == KotlinPlatformType.js }
         val hasWasmTarget = kmpExtension.targets.any { t -> t.platformType == KotlinPlatformType.wasm }
 
-        val generatedObjects = listOf(extension.toKonfigObjectDefinition()).mapNotNull { definition ->
-            val mergedConfigs = definition.dsl.mergeConfigs(project.logger.toBuildKonfigLogger(), flavor)
-                ?: return@mapNotNull null
-
+        wireKonfigObjects(
+            project = project,
+            task = task,
+            definitions = definitions,
+            flavor = project.findFlavor(extension),
+            hasJsTarget = hasJsTarget,
+            commonSourceSetName = COMMON_SOURCESET_NAME,
+            sourceSets = kmpExtension.sourceSets,
+        ) { definition, mergedConfigs ->
             // When both js and wasm targets exist with exposeObject, force expect/actual generation
             // so that @JsExport is only added to the JS actual (wasmJs doesn't support @JsExport on objects).
             val forceExpectActual = definition.exposeObject.get() && hasJsTarget && hasWasmTarget
-
-            val targetConfigSources =
-                decideOutputs(project, kmpExtension, mergedConfigs, forceExpectActual)
-            val input = definition.toInput(
-                project,
-                COMMON_SOURCESET_NAME,
-                targetConfigSources.mapValues { (_, value) -> value.configFile },
-            )
-            input to targetConfigSources
-        }
-        if (generatedObjects.isEmpty()) return
-
-        // A source set name always resolves to the same Kotlin source set, whichever object it
-        // comes from, so the objects share each leaf and every leaf is registered once.
-        val sourcesByName = generatedObjects
-            .flatMap { (_, sources) -> sources.entries }
-            .associate { (key, source) -> key to source }
-
-        task.configure { t ->
-            t.flavor.set(flavor)
-            t.hasJsTarget.set(hasJsTarget)
-            t.konfigObjects.set(generatedObjects.map { (input, _) -> input })
-            // Populate per-source-set `@OutputDirectories` so each leaf — not the shared
-            // root — participates in cache-key snapshotting and task dependency inference.
-            sourcesByName.keys.forEach { key ->
-                t.outputDirectories.put(key, t.outputDirectory.dir(key))
-            }
-        }
-
-        sourcesByName.forEach { (key, configSource) ->
-            // Route srcDir registration through `outputDirectories` (the tracked
-            // `@OutputDirectories` map) — not the `@Internal` root — so the Provider
-            // chain into the Kotlin source set carries the implicit task dependency
-            // that Gradle 9.x's strict validation requires.
-            configSource.registerSourceDir(task.flatMap { it.outputDirectories.getting(key) })
+            decideOutputs(project, kmpExtension, mergedConfigs, forceExpectActual)
         }
     }
 
     private fun configureSinglePlatform(
         project: Project,
         extension: BuildKonfigExtension,
+        definitions: List<KonfigObjectDefinition>,
         task: TaskProvider<BuildKonfigTask>,
     ) {
         val kotlinExtension = project.extensions.findByType(KotlinProjectExtension::class.java) ?: return
@@ -179,51 +153,91 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
             }
         }
 
-        val flavor = project.findFlavor(extension)
+        if (definitions.any { it.dsl.targetConfigs.isNotEmpty() }) {
+            project.logger.warn(
+                "BuildKonfig: targetConfigs are ignored in non-multiplatform projects (project '${project.path}'). " +
+                    "Use defaultConfigs instead."
+            )
+        }
 
-        val generatedObjects = listOf(extension.toKonfigObjectDefinition()).mapNotNull { definition ->
-            if (definition.dsl.targetConfigs.isNotEmpty()) {
-                project.logger.warn(
-                    "BuildKonfig: targetConfigs are ignored in non-multiplatform projects (project '${project.path}'). " +
-                        "Use defaultConfigs instead."
-                )
-            }
-
-            val mergedConfigs = definition.dsl.mergeConfigs(
-                project.logger.toBuildKonfigLogger(),
-                flavor,
-                commonSourceSetName = MAIN_SOURCESET_NAME,
-            ) ?: return@mapNotNull null
-
+        wireKonfigObjects(
+            project = project,
+            task = task,
+            definitions = definitions,
+            flavor = project.findFlavor(extension),
+            // Standalone Kotlin/JS is no longer supported (kotlin-js plugin removed in Kotlin 2.4.0);
+            // the only non-KMP target here is JVM, which never needs @JsExport.
+            hasJsTarget = false,
+            commonSourceSetName = MAIN_SOURCESET_NAME,
+            sourceSets = kotlinExtension.sourceSets,
+        ) { _, mergedConfigs ->
             // For non-KMP projects there is exactly one source set ("main"). Drop any
             // target-specific entries (the user was already warned) so the task generates a
             // single concrete object rather than an expect/actual pair.
-            val mainConfig = mergedConfigs.getValue(MAIN_SOURCESET_NAME)
-            val targetConfigFile = TargetConfigInput(
-                targetName = TargetName(MAIN_SOURCESET_NAME, platformType.toPlatformType()),
-                config = mainConfig,
+            mapOf(
+                MAIN_SOURCESET_NAME to TargetConfigInput(
+                    targetName = TargetName(MAIN_SOURCESET_NAME, platformType.toPlatformType()),
+                    config = mergedConfigs.getValue(MAIN_SOURCESET_NAME),
+                )
             )
-            definition.toInput(project, MAIN_SOURCESET_NAME, mapOf(MAIN_SOURCESET_NAME to targetConfigFile))
         }
-        if (generatedObjects.isEmpty()) return
+    }
+
+    /**
+     * Merges each object's configs, wires the results into [task], and registers every source set
+     * the objects are written to. [targetConfigFilesOf] picks the source sets for one object; each
+     * key must be the name of a source set in [sourceSets], whose output leaf the objects share.
+     */
+    private fun wireKonfigObjects(
+        project: Project,
+        task: TaskProvider<BuildKonfigTask>,
+        definitions: List<KonfigObjectDefinition>,
+        flavor: String,
+        hasJsTarget: Boolean,
+        commonSourceSetName: String,
+        sourceSets: NamedDomainObjectContainer<KotlinSourceSet>,
+        targetConfigFilesOf: (KonfigObjectDefinition, Map<String, TargetConfig>) -> Map<String, TargetConfigInput>,
+    ) {
+        val leaves = linkedSetOf<String>()
+        val konfigObjects = definitions.mapNotNull { definition ->
+            val mergedConfigs = definition.dsl.mergeConfigs(
+                project.logger.toBuildKonfigLogger(),
+                flavor,
+                commonSourceSetName,
+            ) ?: return@mapNotNull null
+
+            val targetConfigFiles = targetConfigFilesOf(definition, mergedConfigs)
+            leaves += targetConfigFiles.keys
+            definition.toInput(project, targetConfigFiles)
+        }
+        if (konfigObjects.isEmpty()) return
 
         task.configure { t ->
             t.flavor.set(flavor)
-            // Standalone Kotlin/JS is no longer supported (kotlin-js plugin removed in Kotlin 2.4.0);
-            // the only non-KMP target here is JVM, which never needs @JsExport.
-            t.hasJsTarget.set(false)
-            t.konfigObjects.set(generatedObjects)
-            t.outputDirectories.put(MAIN_SOURCESET_NAME, t.outputDirectory.dir(MAIN_SOURCESET_NAME))
+            t.hasJsTarget.set(hasJsTarget)
+            t.commonSourceSetName.set(commonSourceSetName)
+            t.konfigObjects.set(konfigObjects)
+            // Populate per-source-set `@OutputDirectories` so each leaf — not the shared
+            // root — participates in cache-key snapshotting and task dependency inference.
+            leaves.forEach { key ->
+                t.outputDirectories.put(key, t.outputDirectory.dir(key))
+            }
         }
 
-        val mainSourceSet = kotlinExtension.sourceSets.getByName(MAIN_SOURCESET_NAME)
-        mainSourceSet.kotlin.srcDir(task.flatMap { it.outputDirectories.getting(MAIN_SOURCESET_NAME) })
+        leaves.forEach { key ->
+            // Route srcDir registration through `outputDirectories` (the tracked
+            // `@OutputDirectories` map) — not the `@Internal` root — so the Provider
+            // chain into the Kotlin source set carries the implicit task dependency
+            // that Gradle 9.x's strict validation requires.
+            sourceSets.getByName(key).kotlin.srcDir(task.flatMap { it.outputDirectories.getting(key) })
+        }
     }
 }
 
 /**
  * One object to generate: the DSL that defines its fields, and how its name and visibility
- * resolve. Name and visibility stay lazy so the task reads them at execution time.
+ * resolve. The task input keeps both as providers; only the output layout reads [exposeObject]
+ * at configuration time.
  */
 private class KonfigObjectDefinition(
     val dsl: KonfigObjectDsl,
@@ -232,7 +246,6 @@ private class KonfigObjectDefinition(
 ) {
     fun toInput(
         project: Project,
-        commonSourceSetName: String,
         targetConfigFiles: Map<String, TargetConfigInput>,
     ): KonfigObjectInput = project.objects.newInstance(KonfigObjectInput::class.java).also {
         // Required inputs (e.g. packageName) surface as native Gradle errors via @get:Input
@@ -240,7 +253,6 @@ private class KonfigObjectDefinition(
         it.packageName.set(dsl.packageName)
         it.objectName.set(objectName)
         it.exposeObject.set(exposeObject)
-        it.commonSourceSetName.set(commonSourceSetName)
         it.targetConfigFiles.set(targetConfigFiles)
     }
 }
@@ -253,14 +265,17 @@ private fun BuildKonfigExtension.toKonfigObjectDefinition() = KonfigObjectDefini
     exposeObject = exposeObjectWithName.map { it.isNotBlank() }.orElse(false),
 )
 
+/**
+ * Decides which source sets one object is written to, keyed by source set name: every key is
+ * the name of the source set its generated file is registered in.
+ */
 fun decideOutputs(
     project: Project,
     kmpExtension: KotlinMultiplatformExtension,
     targetConfigs: Map<String, TargetConfig>,
     forceExpectActual: Boolean = false
-): Map<String, TargetConfigSource> {
+): Map<String, TargetConfigInput> {
     return kmpExtension.sources()
-        // Map<SourceName, TargetConfigSource>
         .fold(emptyMap()) { acc, source ->
             if (targetConfigs.size == 1 && source.name != COMMON_SOURCESET_NAME && !forceExpectActual) {
                 // there's only common config
@@ -288,16 +303,12 @@ fun decideOutputs(
                 }
 
                 // if not available, create it.
-                val tcs = TargetConfigSource(
-                    name = firstDependent.name,
-                    configFile = TargetConfigInput(
-                        targetName = TargetName(firstDependent.name, source.type.toPlatformType()),
-                        config = targetConfigs.getValue(firstDependent.name)
-                    ),
-                    registerSourceDir = { dir -> firstDependent.kotlin.srcDir(dir) }
+                val configFile = TargetConfigInput(
+                    targetName = TargetName(firstDependent.name, source.type.toPlatformType()),
+                    config = targetConfigs.getValue(firstDependent.name)
                 )
 
-                return@fold acc + (firstDependent.name to tcs)
+                return@fold acc + (firstDependent.name to configFile)
             }
 
             if (source.type == KotlinPlatformType.common && !sourceHasConfig) {
@@ -305,21 +316,13 @@ fun decideOutputs(
                 return@fold acc
             }
 
-            val targetSourceSet = if (sourceHasConfig || dependentsWithConfig.isEmpty()) {
-                source.defaultSourceSet
-            } else {
-                dependentsWithConfig.first()
-            }
-            val tcs = TargetConfigSource(
-                name = source.name,
-                configFile = TargetConfigInput(
-                    targetName = TargetName(source.name, source.type.toPlatformType()),
-                    config = targetConfigs[source.name] ?: targetConfigs.getValue(COMMON_SOURCESET_NAME).copy(),
-                ),
-                registerSourceDir = { dir -> targetSourceSet.kotlin.srcDir(dir) }
+            // `source.name` is the name of its default source set, which the file is registered in.
+            val configFile = TargetConfigInput(
+                targetName = TargetName(source.name, source.type.toPlatformType()),
+                config = targetConfigs[source.name] ?: targetConfigs.getValue(COMMON_SOURCESET_NAME).copy(),
             )
 
-            acc + (source.name to tcs)
+            acc + (source.name to configFile)
         }
 }
 

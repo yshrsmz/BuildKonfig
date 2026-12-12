@@ -37,6 +37,14 @@ abstract class BuildKonfigTask : DefaultTask() {
     @get:Input
     abstract val flavor: Property<String>
 
+    /**
+     * Name of the source set whose merged config is treated as the "common" config.
+     * - KMP projects: `commonMain` (the default).
+     * - Non-KMP projects: typically `main`, since there is no expect/actual split.
+     */
+    @get:Input
+    abstract val commonSourceSetName: Property<String>
+
     @get:Nested
     abstract val konfigObjects: ListProperty<KonfigObjectInput>
 
@@ -79,8 +87,8 @@ abstract class BuildKonfigTask : DefaultTask() {
         outputRoot.deleteRecursively()
 
         val outputs = outputDirectories.get()
+        val commonName = commonSourceSetName.get()
         konfigObjects.get().forEach { konfigObject ->
-            val commonName = konfigObject.commonSourceSetName.get()
             val resolvedConfigs = konfigObject.targetConfigFiles.get().mapValues { (name, input) ->
                 ResolvedTargetConfigFile(
                     targetName = input.targetName,

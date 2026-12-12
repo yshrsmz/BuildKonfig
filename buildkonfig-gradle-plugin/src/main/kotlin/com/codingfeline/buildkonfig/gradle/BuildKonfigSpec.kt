@@ -4,25 +4,11 @@ import com.codingfeline.buildkonfig.compiler.BuildKonfigLogger
 import com.codingfeline.buildkonfig.compiler.FieldSpec
 import com.codingfeline.buildkonfig.compiler.TargetConfig
 import com.codingfeline.buildkonfig.compiler.TargetName
-import org.gradle.api.file.Directory
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Nested
 import java.io.Serializable
-
-data class TargetConfigSource(
-    val name: String,
-    val configFile: TargetConfigInput,
-    /**
-     * Wires the generated source directory into the appropriate Kotlin source set.
-     * Encapsulated as a callback so the call site does not need to know whether the
-     * underlying source set comes from a KMP target, a standalone Kotlin/JVM project,
-     * a standalone Kotlin/JS project, etc.
-     */
-    val registerSourceDir: (Provider<Directory>) -> Unit,
-)
 
 /**
  * Per-target task input. The output directory each target writes into is derived at task
@@ -47,14 +33,6 @@ abstract class KonfigObjectInput {
 
     @get:Input
     abstract val exposeObject: Property<Boolean>
-
-    /**
-     * Key of [targetConfigFiles] whose config is treated as the "common" config.
-     * - KMP projects: `commonMain`.
-     * - Non-KMP projects: `main`, since there is no expect/actual split.
-     */
-    @get:Input
-    abstract val commonSourceSetName: Property<String>
 
     @get:Nested
     abstract val targetConfigFiles: MapProperty<String, TargetConfigInput>
