@@ -9,13 +9,6 @@ class BuildKonfigPluginKotlinDSLKonfigsTest : BaseGradlePluginTest() {
 
     private val buildFileHeader = buildFileHeaderKts("kotlin-multiplatform")
 
-    private val configurationCacheArgs = arrayOf(
-        "generateBuildKonfig",
-        "--configuration-cache",
-        "--configuration-cache-problems=fail",
-        "--stacktrace",
-    )
-
     private fun konfigsScript(apiConfigVisibility: String) = """
         |import com.codingfeline.buildkonfig.compiler.FieldSpec.Type
         |import com.codingfeline.buildkonfig.gradle.Visibility
@@ -52,16 +45,30 @@ class BuildKonfigPluginKotlinDSLKonfigsTest : BaseGradlePluginTest() {
     """.trimMargin()
 
     @Test
-    fun `konfigs can be registered from the Kotlin DSL`() {
-        buildFile.writeText(konfigsScript(apiConfigVisibility = "PUBLIC"))
+    fun `konfigs registered from the Kotlin DSL work with the configuration cache`() {
+        buildFile.writeText(konfigsScript(apiConfigVisibility = "INTERNAL"))
 
         val buildDir = projectDir.buildKonfigDir()
 
         gradleRunner(projectDir)
-            .withArguments("generateBuildKonfig", "--stacktrace")
+            .withArguments(configurationCacheArgs())
             .build()
             .assertBuildSuccessful()
 
+        val reused = gradleRunner(projectDir)
+            .withArguments(configurationCacheArgs())
+            .build()
+            .assertBuildSuccessful()
+        assertThat(reused.output).contains("Configuration cache entry reused")
+
+        buildFile.writeText(konfigsScript(apiConfigVisibility = "PUBLIC"))
+
+        val changed = gradleRunner(projectDir)
+            .withArguments(configurationCacheArgs())
+            .build()
+            .assertBuildSuccessful()
+        // A visibility change invalidates the cache entry.
+        assertThat(changed.output).doesNotContain("Configuration cache entry reused")
         assertThat(buildKonfigFile(buildDir, "commonMain", "com.sample", objectName = "ApiConfig").readText())
             .contains("public object ApiConfig")
         assertThat(
@@ -70,33 +77,5 @@ class BuildKonfigPluginKotlinDSLKonfigsTest : BaseGradlePluginTest() {
         assertThat(
             buildKonfigFile(buildDir, "jvmMain", "com.sample.secrets", objectName = "ApiSecrets").readText()
         ).contains("actual val clientId: String = \"jvm\"")
-    }
-
-    @Test
-    fun `konfigs are reused from the configuration cache and a visibility change invalidates it`() {
-        buildFile.writeText(konfigsScript(apiConfigVisibility = "INTERNAL"))
-
-        val buildDir = projectDir.buildKonfigDir()
-
-        gradleRunner(projectDir)
-            .withArguments(*configurationCacheArgs)
-            .build()
-            .assertBuildSuccessful()
-
-        val reused = gradleRunner(projectDir)
-            .withArguments(*configurationCacheArgs)
-            .build()
-            .assertBuildSuccessful()
-        assertThat(reused.output).contains("Reusing configuration cache.")
-
-        buildFile.writeText(konfigsScript(apiConfigVisibility = "PUBLIC"))
-
-        val changed = gradleRunner(projectDir)
-            .withArguments(*configurationCacheArgs)
-            .build()
-            .assertBuildSuccessful()
-        assertThat(changed.output).doesNotContain("Reusing configuration cache.")
-        assertThat(buildKonfigFile(buildDir, "commonMain", "com.sample", objectName = "ApiConfig").readText())
-            .contains("public object ApiConfig")
     }
 }

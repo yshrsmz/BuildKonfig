@@ -1,6 +1,6 @@
 package com.codingfeline.buildkonfig.gradle
 
-import com.codingfeline.buildkonfig.compiler.isValidIdentifier
+import com.codingfeline.buildkonfig.compiler.requireValidIdentifier
 import org.gradle.api.Named
 import org.gradle.api.logging.Logger
 import org.gradle.api.model.ObjectFactory
@@ -22,10 +22,7 @@ abstract class KonfigSpec @Inject constructor(
     abstract val visibility: Property<Visibility>
 
     init {
-        require(isValidIdentifier(name)) {
-            "BuildKonfig: konfigs name '$name' is not a valid Kotlin identifier. " +
-                "It must start with a letter or underscore, followed by letters, digits, or underscores."
-        }
+        requireValidIdentifier("BuildKonfig: konfigs name", name)
         visibility.convention(Visibility.INTERNAL)
     }
 

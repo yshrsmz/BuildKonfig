@@ -19,6 +19,13 @@ class BuildKonfigPluginKonfigsTest : BaseGradlePluginTest() {
         |}
     """.trimMargin()
 
+    /** For tests whose outcome does not depend on the targets. */
+    private val buildFileKMPConfigJvmOnly = """
+        |kotlin {
+        |  jvm()
+        |}
+    """.trimMargin()
+
     private val buildFileKMPConfigWithWasmJs = """
         |kotlin {
         |  jvm()
@@ -221,7 +228,7 @@ class BuildKonfigPluginKonfigsTest : BaseGradlePluginTest() {
             |   }
             |}
             |
-            |$buildFileKMPConfig
+            |$buildFileKMPConfigJvmOnly
             """.trimMargin()
         )
 
@@ -250,7 +257,7 @@ class BuildKonfigPluginKonfigsTest : BaseGradlePluginTest() {
             |   }
             |}
             |
-            |$buildFileKMPConfig
+            |$buildFileKMPConfigJvmOnly
             """.trimMargin()
         )
 
@@ -283,7 +290,7 @@ class BuildKonfigPluginKonfigsTest : BaseGradlePluginTest() {
             |   }
             |}
             |
-            |$buildFileKMPConfig
+            |$buildFileKMPConfigJvmOnly
             """.trimMargin()
         )
 

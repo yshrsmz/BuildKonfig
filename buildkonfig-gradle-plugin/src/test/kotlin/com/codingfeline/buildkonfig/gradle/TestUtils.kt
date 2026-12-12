@@ -27,6 +27,17 @@ fun gradleRunner(projectDir: TemporaryFolder): GradleRunner =
         .withPluginClasspath()
 
 /**
+ * Arguments that run [task] with the configuration cache, failing the build on any
+ * configuration cache problem.
+ */
+fun configurationCacheArgs(task: String = "generateBuildKonfig"): List<String> = listOf(
+    task,
+    "--configuration-cache",
+    "--configuration-cache-problems=fail",
+    "--stacktrace",
+)
+
+/**
  * Asserts that the build output contains `BUILD SUCCESSFUL`. Returns the receiver so the
  * call can be chained with further assertions on the same [BuildResult].
  */

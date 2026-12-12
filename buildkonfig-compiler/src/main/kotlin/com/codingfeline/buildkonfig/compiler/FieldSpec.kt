@@ -15,10 +15,7 @@ data class FieldSpec(
 
     init {
         require(name.isNotEmpty()) { "buildConfigField name must not be empty" }
-        require(isValidIdentifier(name)) {
-            "buildConfigField name '$name' is not a valid Kotlin identifier. " +
-                "It must start with a letter or underscore, followed by letters, digits, or underscores."
-        }
+        requireValidIdentifier("buildConfigField name", name)
     }
 
     enum class Type(val _typeName: TypeName, val _template: String = "%L") {

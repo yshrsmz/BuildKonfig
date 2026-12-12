@@ -159,22 +159,12 @@ class BuildKonfigPluginNonKmpTest : BaseGradlePluginTest() {
         val runner = gradleRunner(projectDir)
 
         val firstRun = runner
-            .withArguments(
-                "generateBuildKonfig",
-                "--configuration-cache",
-                "--configuration-cache-problems=fail",
-                "--stacktrace",
-            )
+            .withArguments(configurationCacheArgs())
             .build()
         assertThat(firstRun.output).contains("Configuration cache entry stored")
 
         val secondRun = runner
-            .withArguments(
-                "generateBuildKonfig",
-                "--configuration-cache",
-                "--configuration-cache-problems=fail",
-                "--stacktrace",
-            )
+            .withArguments(configurationCacheArgs())
             .build()
         assertThat(secondRun.output).contains("Configuration cache entry reused")
     }

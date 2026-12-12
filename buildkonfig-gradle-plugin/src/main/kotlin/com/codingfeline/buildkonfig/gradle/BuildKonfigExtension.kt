@@ -31,12 +31,13 @@ abstract class BuildKonfigExtension @Inject constructor(
      */
     val konfigs: NamedDomainObjectContainer<KonfigSpec> =
         objects.domainObjectContainer(KonfigSpec::class.java) { name ->
-            objects.newInstance(KonfigSpec::class.java, name, logger)
+            objects.newInstance(KonfigSpec::class.java, name, logger).also {
+                it.packageName.convention(packageName)
+            }
         }
 
     init {
         objectName.convention(DEFAULT_KONFIG_OBJECT_NAME)
-        konfigs.configureEach { it.packageName.convention(packageName) }
     }
 
     @Suppress("unused")

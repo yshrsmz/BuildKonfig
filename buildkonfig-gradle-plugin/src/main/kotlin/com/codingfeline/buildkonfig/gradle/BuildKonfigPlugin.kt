@@ -6,6 +6,7 @@ import com.codingfeline.buildkonfig.compiler.PlatformType
 import org.gradle.api.logging.Logger
 import com.codingfeline.buildkonfig.compiler.TargetConfig
 import com.codingfeline.buildkonfig.compiler.TargetName
+import com.codingfeline.buildkonfig.gradle.kotlin.Source
 import com.codingfeline.buildkonfig.gradle.kotlin.sources
 import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectContainer
@@ -117,6 +118,7 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
     ) {
         val hasJsTarget = kmpExtension.targets.any { t -> t.platformType == KotlinPlatformType.js }
         val hasWasmTarget = kmpExtension.targets.any { t -> t.platformType == KotlinPlatformType.wasm }
+        val sources = kmpExtension.sources()
 
         wireKonfigObjects(
             project = project,
@@ -130,7 +132,7 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
             // When both js and wasm targets exist with exposeObject, force expect/actual generation
             // so that @JsExport is only added to the JS actual (wasmJs doesn't support @JsExport on objects).
             val forceExpectActual = definition.exposeObject.get() && hasJsTarget && hasWasmTarget
-            decideOutputs(project, kmpExtension, mergedConfigs, forceExpectActual)
+            decideOutputs(project, sources, mergedConfigs, forceExpectActual)
         }
     }
 
@@ -153,15 +155,9 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
             }
         }
 
-        if (extension.targetConfigs.isNotEmpty()) {
+        definitions.filter { it.dsl.targetConfigs.isNotEmpty() }.forEach { definition ->
             project.logger.warn(
-                "BuildKonfig: targetConfigs are ignored in non-multiplatform projects (project '${project.path}'). " +
-                    "Use defaultConfigs instead."
-            )
-        }
-        extension.konfigs.filter { it.targetConfigs.isNotEmpty() }.forEach { spec ->
-            project.logger.warn(
-                "BuildKonfig: targetConfigs of konfigs '${spec.name}' are ignored in non-multiplatform projects " +
+                "BuildKonfig: ${definition.targetConfigsLabel} are ignored in non-multiplatform projects " +
                     "(project '${project.path}'). Use defaultConfigs instead."
             )
         }
@@ -205,13 +201,9 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
         targetConfigFilesOf: (KonfigObjectDefinition, Map<String, TargetConfig>) -> Map<String, TargetConfigInput>,
     ) {
         val leaves = linkedSetOf<String>()
-        val konfigObjects = definitions.mapNotNull { definition ->
-            val mergedConfigs = definition.dsl.mergeConfigs(
-                project.logger.toBuildKonfigLogger(),
-                flavor,
-                commonSourceSetName,
-            ) ?: return@mapNotNull null
-
+        val logger = project.logger.toBuildKonfigLogger()
+        val konfigObjects = definitions.map { definition ->
+            val mergedConfigs = definition.dsl.mergeConfigs(logger, flavor, commonSourceSetName)
             val targetConfigFiles = targetConfigFilesOf(definition, mergedConfigs)
             leaves += targetConfigFiles.keys
             definition.toInput(project, targetConfigFiles)
@@ -243,10 +235,11 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
 /**
  * One object to generate: the DSL that defines its fields, and how its name and visibility
  * resolve. The task input keeps both as providers; only the output layout reads [exposeObject]
- * at configuration time.
+ * at configuration time. [targetConfigsLabel] names the object's `targetConfigs` in warnings.
  */
 private class KonfigObjectDefinition(
     val dsl: KonfigObjectDsl,
+    val targetConfigsLabel: String,
     val objectName: Provider<String>,
     val exposeObject: Provider<Boolean>,
 ) {
@@ -264,11 +257,12 @@ private class KonfigObjectDefinition(
 }
 
 /**
- * The objects to generate: the top-level one, then each of [BuildKonfigExtension.konfigs].
+ * The objects to generate: the top-level one, then each of [BuildKonfigExtension.konfigs]. Every
+ * object needs non-flavored `defaultConfigs`.
  *
- * The top-level object is left out when the top-level DSL is not used at all and `konfigs` has
- * entries, so a build that only registers `konfigs` gets no warning about missing top-level
- * `defaultConfigs`.
+ * Without them, a registered konfig fails the build, while the top-level object is skipped with
+ * a warning, as it always has been. The top-level object is also left out silently when the
+ * top-level DSL is not used at all and `konfigs` has entries.
  */
 private fun BuildKonfigExtension.konfigObjectDefinitions(project: Project): List<KonfigObjectDefinition> {
     val registered = konfigs.toList()
@@ -280,20 +274,34 @@ private fun BuildKonfigExtension.konfigObjectDefinitions(project: Project): List
             )
         }
     }
-
-    val usesTopLevel = defaultConfigs.isNotEmpty() || targetConfigs.isNotEmpty() || registered.isEmpty()
-    val topLevel = if (usesTopLevel) listOf(toKonfigObjectDefinition()) else emptyList()
-    return topLevel + registered.map { it.toKonfigObjectDefinition(project) }
+    return listOfNotNull(topLevelDefinition(project, registered.isEmpty())) +
+        registered.map { it.toKonfigObjectDefinition(project) }
 }
 
-private fun KonfigSpec.toKonfigObjectDefinition(project: Project) = KonfigObjectDefinition(
-    dsl = this,
-    objectName = project.provider { name },
-    exposeObject = visibility.map { it == Visibility.PUBLIC },
-)
+private fun BuildKonfigExtension.topLevelDefinition(project: Project, noKonfigs: Boolean): KonfigObjectDefinition? {
+    if (defaultConfigs.containsKey(DEFAULT_FLAVOR)) return toKonfigObjectDefinition()
+
+    val usesTopLevel = defaultConfigs.isNotEmpty() || targetConfigs.isNotEmpty() || noKonfigs
+    if (usesTopLevel) {
+        project.logger.warn("BuildKonfig: non-flavored defaultConfigs is not provided. Skipping code generation.")
+    }
+    return null
+}
+
+private fun KonfigSpec.toKonfigObjectDefinition(project: Project): KonfigObjectDefinition {
+    // Capture the name, not the spec, in the provider.
+    val objectName = name
+    return KonfigObjectDefinition(
+        dsl = this,
+        targetConfigsLabel = "targetConfigs of konfigs '$objectName'",
+        objectName = project.provider { objectName },
+        exposeObject = visibility.map { it == Visibility.PUBLIC },
+    )
+}
 
 private fun BuildKonfigExtension.toKonfigObjectDefinition() = KonfigObjectDefinition(
     dsl = this,
+    targetConfigsLabel = "targetConfigs",
     objectName = objectName.zip(exposeObjectWithName.orElse("")) { obj, exposed ->
         if (exposed.isNotBlank()) exposed else obj
     },
@@ -306,11 +314,11 @@ private fun BuildKonfigExtension.toKonfigObjectDefinition() = KonfigObjectDefini
  */
 fun decideOutputs(
     project: Project,
-    kmpExtension: KotlinMultiplatformExtension,
+    sources: List<Source>,
     targetConfigs: Map<String, TargetConfig>,
     forceExpectActual: Boolean,
 ): Map<String, TargetConfigInput> {
-    return kmpExtension.sources()
+    return sources
         .fold(emptyMap()) { acc, source ->
             if (targetConfigs.size == 1 && source.name != COMMON_SOURCESET_NAME && !forceExpectActual) {
                 // there's only common config
