@@ -18,12 +18,12 @@
       "Bash(git commit:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
+      "Bash(git push:*)",
+      "Bash(git pr create:*)",
       "Bash(jq:*)",
       "Bash(readlink:*)"
     ],
     "ask": [
-      "Bash(git push:*)",
-      "Bash(git pr create:*)",
       "Bash(rm:*)"
     ]
   },
