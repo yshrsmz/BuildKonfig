@@ -67,6 +67,10 @@ Compare what `sample` (Groovy) and `sample-kts` (Kotlin DSL, HMPP) generate on `
 
 Each of these guards against comparing stale output: a failed publish leaves the previous plugin in `build/localMaven` (the samples resolve version `+`), a reused configuration cache can skip the new plugin, and a failed generation leaves the previous files in place. To confirm which plugin was used, list the classes in the published `buildkonfig-gradle-plugin-<version>.jar` with `unzip -l` and look for a class the branch adds or removes.
 
+## Making changes
+
+- Clean up code the change touches, including code that is only moved to another file or class, when it needs cleanup. Do not skip it just because the cleanup is "out of scope" or the code was "moved unchanged". Skip it only when no cleanup is needed, and say why in the report.
+
 ## Code Style
 
 Kotlin official style (`kotlin.code.style=official` in gradle.properties).
