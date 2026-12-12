@@ -257,8 +257,8 @@ buildkonfig {
   - Sets target specific values as closure. You can overwrite values specified in `defaultConfigs`.
 - `buildConfigField(type: String, name: String, value: String)`
   - Adds new value or overwrite existing one.
-- `buildConfigField(type: String, name: String, value: String, nullable: Boolean = false, const: Boolean = false)` 
-  - In addition to above method, this can configure `nullable` and `const` declarations.
+- `buildConfigField(type: String, name: String, value: String, nullable: Boolean = false, const: Boolean = false, isInternal: Boolean = false)` 
+  - In addition to above method, this can configure `nullable`, `const` and `internal` declarations.
 
 > [!NOTE]
 > When `targetConfigs` are present, BuildKonfig is generated as `expect`/`actual`. The K2 compiler (Kotlin 2.x)
@@ -300,6 +300,70 @@ internal actual object BuildKonfig {
     actual val nullableField: String? = null
 }
 ```
+
+#### Configuring `internal` fields
+
+If you expose the generated object via `exposeObjectWithName`, you can keep individual values from leaking
+into other modules by declaring them with `isInternal = true`.
+
+<details open>
+<summary>Kotlin DSL</summary>
+
+```kotlin
+import com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING
+
+buildkonfig {
+    packageName = "com.example.app"
+    exposeObjectWithName = "YourAwesomePublicConfig"
+
+    defaultConfigs {
+        buildConfigField(STRING, "name", "value")
+        buildConfigField(STRING, "secret", "s3cr3t", isInternal = true)
+    }
+}
+```
+
+</details>
+
+<details>
+<summary>Groovy DSL</summary>
+
+```gradle
+buildkonfig {
+    packageName = 'com.example.app'
+    exposeObjectWithName = 'YourAwesomePublicConfig'
+
+    defaultConfigs {
+        buildConfigField 'STRING', 'name', 'value'
+        buildConfigField 'STRING', 'secret', 's3cr3t', isInternal: true
+    }
+}
+```
+
+</details>
+
+Above configuration will generate following object.
+
+```kotlin
+// commonMain
+package com.example.app
+
+public object YourAwesomePublicConfig {
+    val name: String = "value"
+    internal val secret: String = "s3cr3t"
+}
+```
+
+`name` is usable from other modules, while `secret` is only visible inside the module that generated it.
+
+> [!NOTE]
+> The visibility of the generated object still bounds access to both fields: unless
+> `exposeObjectWithName` is set, the object itself is `internal`, and every field — public or internal —
+> is only accessible from within the same module.
+
+When `targetConfigs` are present, a field overriding a common declaration inherits the common field's
+visibility, so a target that only changes the value cannot accidentally expose an internal property.
+Fields that only exist for a target keep the visibility declared on that target.
 
 <a name="non-multiplatform-projects"/>
 

@@ -272,6 +272,110 @@ class BuildKonfigPluginTest : BaseGradlePluginTest() {
     }
 
     @Test
+    fun `Exposed object supports mixed public and internal fields`() {
+        buildFile.writeText(
+            """
+            |$buildFileHeader
+            |
+            |buildkonfig {
+            |   packageName = "com.sample"
+            |   exposeObjectWithName = "BuildKonfig"
+            |
+            |   defaultConfigs {
+            |       buildConfigField 'STRING', 'publicField', 'commonValue'
+            |       buildConfigField 'STRING', 'internalField', 'commonSecret', isInternal: true
+            |   }
+            |}
+            |
+            |$buildFileKMPConfig
+            """.trimMargin()
+        )
+
+        val buildDir = projectDir.buildKonfigDir()
+
+        gradleRunner(projectDir)
+            .withArguments("generateBuildKonfig", "--stacktrace")
+            .build()
+            .assertBuildSuccessful()
+
+        // Without targetConfigs a single concrete object is generated in commonMain.
+        val commonObjectResult = buildKonfigFile(buildDir, "commonMain", "com.sample")
+        assertThat(commonObjectResult.readText())
+            .apply {
+                contains("public object BuildKonfig")
+                contains("val publicField: String = \"commonValue\"")
+                contains("internal val internalField: String = \"commonSecret\"")
+                doesNotContain("internal val publicField")
+            }
+
+        // A target override that only changes the value must not change the visibility.
+        buildFile.writeText(
+            """
+            |$buildFileHeader
+            |
+            |buildkonfig {
+            |   packageName = "com.sample"
+            |   exposeObjectWithName = "BuildKonfig"
+            |
+            |   defaultConfigs {
+            |       buildConfigField 'STRING', 'publicField', 'commonValue'
+            |       buildConfigField 'STRING', 'internalField', 'commonSecret', isInternal: true
+            |   }
+            |
+            |   targetConfigs {
+            |       jvm {
+            |           buildConfigField 'STRING', 'internalField', 'jvmSecret'
+            |           buildConfigField 'STRING', 'jvmOnlyField', 'jvmOnlySecret', isInternal: true
+            |       }
+            |   }
+            |}
+            |
+            |$buildFileKMPConfig
+            """.trimMargin()
+        )
+
+        projectDir.buildKonfigDir()
+
+        gradleRunner(projectDir)
+            .withArguments("generateBuildKonfig", "--stacktrace")
+            .build()
+            .assertBuildSuccessful()
+
+        val commonExpectResult = buildKonfigFile(buildDir, "commonMain", "com.sample")
+        assertThat(commonExpectResult.readText())
+            .apply {
+                contains("public expect object BuildKonfig")
+                contains("val publicField: String")
+                contains("internal val internalField: String")
+                doesNotContain("internal val publicField")
+            }
+
+        val jvmResult = buildKonfigFile(buildDir, "jvmMain", "com.sample")
+        assertThat(jvmResult.readText())
+            .apply {
+                contains("public actual object BuildKonfig")
+                contains("actual val publicField: String = \"commonValue\"")
+                contains("internal actual val internalField: String = \"jvmSecret\"")
+                contains("internal val jvmOnlyField: String = \"jvmOnlySecret\"")
+                doesNotContain("actual val jvmOnlyField")
+            }
+
+        val jsResult = buildKonfigFile(buildDir, "jsMain", "com.sample")
+        assertThat(jsResult.readText())
+            .apply {
+                contains("internal actual val internalField: String = \"commonSecret\"")
+                contains("actual val publicField: String = \"commonValue\"")
+            }
+
+        val iosResult = buildKonfigFile(buildDir, "iosX64Main", "com.sample")
+        assertThat(iosResult.readText())
+            .apply {
+                contains("internal actual val internalField: String = \"commonSecret\"")
+                contains("actual val publicField: String = \"commonValue\"")
+            }
+    }
+
+    @Test
     fun `The generate task is a dependency of multiplatform jvm target`() {
         buildFile.writeText(buildKMPAndroidScript())
 
