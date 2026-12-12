@@ -11,6 +11,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import java.util.Properties
 import org.gradle.util.GradleVersion
@@ -89,19 +90,6 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
             it.description = "generate BuildKonfig"
 
             it.outputDirectory.set(project.layout.buildDirectory.dir(OUTPUT_DIR_NAME))
-
-            // Wire singleton DSL fields as Provider-to-Provider so the values are read lazily
-            // at task execution time. Required inputs (e.g. packageName) surface as native
-            // Gradle errors via @get:Input on the task if left unset.
-            it.packageName.set(extension.packageName)
-            it.objectName.set(
-                extension.objectName.zip(extension.exposeObjectWithName.orElse("")) { obj, exposed ->
-                    if (exposed.isNotBlank()) exposed else obj
-                }
-            )
-            it.exposeObject.set(
-                extension.exposeObjectWithName.map { it.isNotBlank() }.orElse(false)
-            )
         }
 
         // The merge / source-set wiring depends on whether this is a multiplatform project
@@ -125,33 +113,46 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
     ) {
         val flavor = project.findFlavor(extension)
 
-        val mergedConfigs = extension.mergeConfigs(project.logger.toBuildKonfigLogger(), flavor)
-            ?: return
-
-        val exposeObject = extension.exposeObjectWithName.getOrElse("").isNotBlank()
-
-        // When both js and wasm targets exist with exposeObject, force expect/actual generation
-        // so that @JsExport is only added to the JS actual (wasmJs doesn't support @JsExport on objects).
         val hasJsTarget = kmpExtension.targets.any { t -> t.platformType == KotlinPlatformType.js }
         val hasWasmTarget = kmpExtension.targets.any { t -> t.platformType == KotlinPlatformType.wasm }
-        val forceExpectActual = exposeObject && hasJsTarget && hasWasmTarget
 
-        val targetConfigSources =
-            decideOutputs(project, kmpExtension, mergedConfigs, forceExpectActual)
+        val generatedObjects = listOf(extension.toKonfigObjectDefinition()).mapNotNull { definition ->
+            val mergedConfigs = definition.dsl.mergeConfigs(project.logger.toBuildKonfigLogger(), flavor)
+                ?: return@mapNotNull null
+
+            // When both js and wasm targets exist with exposeObject, force expect/actual generation
+            // so that @JsExport is only added to the JS actual (wasmJs doesn't support @JsExport on objects).
+            val forceExpectActual = definition.exposeObject.get() && hasJsTarget && hasWasmTarget
+
+            val targetConfigSources =
+                decideOutputs(project, kmpExtension, mergedConfigs, forceExpectActual)
+            val input = definition.toInput(
+                project,
+                COMMON_SOURCESET_NAME,
+                targetConfigSources.mapValues { (_, value) -> value.configFile },
+            )
+            input to targetConfigSources
+        }
+        if (generatedObjects.isEmpty()) return
+
+        // A source set name always resolves to the same Kotlin source set, whichever object it
+        // comes from, so the objects share each leaf and every leaf is registered once.
+        val sourcesByName = generatedObjects
+            .flatMap { (_, sources) -> sources.entries }
+            .associate { (key, source) -> key to source }
 
         task.configure { t ->
             t.flavor.set(flavor)
             t.hasJsTarget.set(hasJsTarget)
-            t.commonSourceSetName.set(COMMON_SOURCESET_NAME)
-            t.targetConfigFiles.set(targetConfigSources.mapValues { (_, value) -> value.configFile })
+            t.konfigObjects.set(generatedObjects.map { (input, _) -> input })
             // Populate per-source-set `@OutputDirectories` so each leaf — not the shared
             // root — participates in cache-key snapshotting and task dependency inference.
-            targetConfigSources.keys.forEach { key ->
+            sourcesByName.keys.forEach { key ->
                 t.outputDirectories.put(key, t.outputDirectory.dir(key))
             }
         }
 
-        targetConfigSources.forEach { (key, configSource) ->
+        sourcesByName.forEach { (key, configSource) ->
             // Route srcDir registration through `outputDirectories` (the tracked
             // `@OutputDirectories` map) — not the `@Internal` root — so the Provider
             // chain into the Kotlin source set carries the implicit task dependency
@@ -178,36 +179,40 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
             }
         }
 
-        if (extension.targetConfigs.isNotEmpty()) {
-            project.logger.warn(
-                "BuildKonfig: targetConfigs are ignored in non-multiplatform projects (project '${project.path}'). " +
-                    "Use defaultConfigs instead."
-            )
-        }
-
         val flavor = project.findFlavor(extension)
-        val mergedConfigs = extension.mergeConfigs(
-            project.logger.toBuildKonfigLogger(),
-            flavor,
-            commonSourceSetName = MAIN_SOURCESET_NAME,
-        ) ?: return
 
-        // For non-KMP projects there is exactly one source set ("main"). Drop any
-        // target-specific entries (the user was already warned) so the task generates a
-        // single concrete object rather than an expect/actual pair.
-        val mainConfig = mergedConfigs.getValue(MAIN_SOURCESET_NAME)
-        val targetConfigFile = TargetConfigInput(
-            targetName = TargetName(MAIN_SOURCESET_NAME, platformType.toPlatformType()),
-            config = mainConfig,
-        )
+        val generatedObjects = listOf(extension.toKonfigObjectDefinition()).mapNotNull { definition ->
+            if (definition.dsl.targetConfigs.isNotEmpty()) {
+                project.logger.warn(
+                    "BuildKonfig: targetConfigs are ignored in non-multiplatform projects (project '${project.path}'). " +
+                        "Use defaultConfigs instead."
+                )
+            }
+
+            val mergedConfigs = definition.dsl.mergeConfigs(
+                project.logger.toBuildKonfigLogger(),
+                flavor,
+                commonSourceSetName = MAIN_SOURCESET_NAME,
+            ) ?: return@mapNotNull null
+
+            // For non-KMP projects there is exactly one source set ("main"). Drop any
+            // target-specific entries (the user was already warned) so the task generates a
+            // single concrete object rather than an expect/actual pair.
+            val mainConfig = mergedConfigs.getValue(MAIN_SOURCESET_NAME)
+            val targetConfigFile = TargetConfigInput(
+                targetName = TargetName(MAIN_SOURCESET_NAME, platformType.toPlatformType()),
+                config = mainConfig,
+            )
+            definition.toInput(project, MAIN_SOURCESET_NAME, mapOf(MAIN_SOURCESET_NAME to targetConfigFile))
+        }
+        if (generatedObjects.isEmpty()) return
 
         task.configure { t ->
             t.flavor.set(flavor)
             // Standalone Kotlin/JS is no longer supported (kotlin-js plugin removed in Kotlin 2.4.0);
             // the only non-KMP target here is JVM, which never needs @JsExport.
             t.hasJsTarget.set(false)
-            t.commonSourceSetName.set(MAIN_SOURCESET_NAME)
-            t.targetConfigFiles.set(mapOf(MAIN_SOURCESET_NAME to targetConfigFile))
+            t.konfigObjects.set(generatedObjects)
             t.outputDirectories.put(MAIN_SOURCESET_NAME, t.outputDirectory.dir(MAIN_SOURCESET_NAME))
         }
 
@@ -215,6 +220,38 @@ abstract class BuildKonfigPlugin : Plugin<Project> {
         mainSourceSet.kotlin.srcDir(task.flatMap { it.outputDirectories.getting(MAIN_SOURCESET_NAME) })
     }
 }
+
+/**
+ * One object to generate: the DSL that defines its fields, and how its name and visibility
+ * resolve. Name and visibility stay lazy so the task reads them at execution time.
+ */
+private class KonfigObjectDefinition(
+    val dsl: KonfigObjectDsl,
+    val objectName: Provider<String>,
+    val exposeObject: Provider<Boolean>,
+) {
+    fun toInput(
+        project: Project,
+        commonSourceSetName: String,
+        targetConfigFiles: Map<String, TargetConfigInput>,
+    ): KonfigObjectInput = project.objects.newInstance(KonfigObjectInput::class.java).also {
+        // Required inputs (e.g. packageName) surface as native Gradle errors via @get:Input
+        // on the task if left unset.
+        it.packageName.set(dsl.packageName)
+        it.objectName.set(objectName)
+        it.exposeObject.set(exposeObject)
+        it.commonSourceSetName.set(commonSourceSetName)
+        it.targetConfigFiles.set(targetConfigFiles)
+    }
+}
+
+private fun BuildKonfigExtension.toKonfigObjectDefinition() = KonfigObjectDefinition(
+    dsl = this,
+    objectName = objectName.zip(exposeObjectWithName.orElse("")) { obj, exposed ->
+        if (exposed.isNotBlank()) exposed else obj
+    },
+    exposeObject = exposeObjectWithName.map { it.isNotBlank() }.orElse(false),
+)
 
 fun decideOutputs(
     project: Project,

@@ -5,8 +5,11 @@ import com.codingfeline.buildkonfig.compiler.FieldSpec
 import com.codingfeline.buildkonfig.compiler.TargetConfig
 import com.codingfeline.buildkonfig.compiler.TargetName
 import org.gradle.api.file.Directory
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Nested
 import java.io.Serializable
 
 data class TargetConfigSource(
@@ -31,7 +34,33 @@ data class TargetConfigInput(
     @get:Input val config: TargetConfig?,
 ) : Serializable
 
-fun BuildKonfigExtension.mergeConfigs(
+/**
+ * Task input for one generated object: its name, package, visibility, and the merged config of
+ * each source set it is written to.
+ */
+abstract class KonfigObjectInput {
+    @get:Input
+    abstract val packageName: Property<String>
+
+    @get:Input
+    abstract val objectName: Property<String>
+
+    @get:Input
+    abstract val exposeObject: Property<Boolean>
+
+    /**
+     * Key of [targetConfigFiles] whose config is treated as the "common" config.
+     * - KMP projects: `commonMain`.
+     * - Non-KMP projects: `main`, since there is no expect/actual split.
+     */
+    @get:Input
+    abstract val commonSourceSetName: Property<String>
+
+    @get:Nested
+    abstract val targetConfigFiles: MapProperty<String, TargetConfigInput>
+}
+
+fun KonfigObjectDsl.mergeConfigs(
     logger: BuildKonfigLogger,
     flavor: Flavor = DEFAULT_FLAVOR,
     commonSourceSetName: String = COMMON_SOURCESET_NAME,
