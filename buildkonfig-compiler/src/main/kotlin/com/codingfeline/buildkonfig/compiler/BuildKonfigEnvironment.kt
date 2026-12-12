@@ -8,14 +8,7 @@ class BuildKonfigEnvironment(
     private val data: BuildKonfigData
 ) {
 
-    sealed class CompilationStatus {
-        object Success : CompilationStatus()
-        class Failure(val errors: List<String>) : CompilationStatus()
-    }
-
-    fun generateConfigs(logger: BuildKonfigLogger): CompilationStatus {
-        val errors = ArrayList<String>()
-
+    fun generateConfigs(logger: BuildKonfigLogger) {
         val writer = writer@{ fileName: String ->
             val file = File(fileName)
             if (!file.exists()) {
@@ -30,66 +23,43 @@ class BuildKonfigEnvironment(
         } else {
             compileCommonObject(data, writer, logger)
         }
-
-        return if (errors.isEmpty()) {
-            CompilationStatus.Success
-        } else {
-            CompilationStatus.Failure(errors)
-        }
     }
 
-    private fun compileCommonObject(data: BuildKonfigData, writer: FileAppender, logger: BuildKonfigLogger): List<String> {
-        val errors = mutableListOf<String>()
-        try {
-            BuildKonfigCompiler.compileCommonObject(
-                data.packageName,
-                data.objectName,
-                data.exposeObject,
-                data.commonConfig,
-                data.hasJsTarget,
-                writer,
-                logger
-            )
-        } catch (e: Throwable) {
-            e.message?.let { errors.add(it) }
-        }
-        return errors
+    private fun compileCommonObject(data: BuildKonfigData, writer: FileAppender, logger: BuildKonfigLogger) {
+        BuildKonfigCompiler.compileCommonObject(
+            data.packageName,
+            data.objectName,
+            data.exposeObject,
+            data.commonConfig,
+            data.hasJsTarget,
+            writer,
+            logger
+        )
     }
 
-    private fun compileExpectActual(data: BuildKonfigData, writer: FileAppender, logger: BuildKonfigLogger): List<String> {
-        val errors = mutableListOf<String>()
-
+    private fun compileExpectActual(data: BuildKonfigData, writer: FileAppender, logger: BuildKonfigLogger) {
         warnConstFieldsInExpectActual(data, logger)
 
-        try {
-            BuildKonfigCompiler.compileCommon(
-                data.packageName,
-                data.objectName,
-                data.exposeObject,
-                data.commonConfig,
-                writer,
-                logger
-            )
-        } catch (e: Throwable) {
-            e.message?.let { errors.add(it) }
-        }
+        BuildKonfigCompiler.compileCommon(
+            data.packageName,
+            data.objectName,
+            data.exposeObject,
+            data.commonConfig,
+            writer,
+            logger
+        )
 
         data.targetConfigs.filter { it.config != null }
             .forEach { config ->
-                try {
-                    BuildKonfigCompiler.compileTarget(
-                        data.packageName,
-                        data.objectName,
-                        data.exposeObject,
-                        config,
-                        writer,
-                        logger
-                    )
-                } catch (e: Throwable) {
-                    e.message?.let { errors.add(it) }
-                }
+                BuildKonfigCompiler.compileTarget(
+                    data.packageName,
+                    data.objectName,
+                    data.exposeObject,
+                    config,
+                    writer,
+                    logger
+                )
             }
-        return errors
     }
 
     private fun warnConstFieldsInExpectActual(data: BuildKonfigData, logger: BuildKonfigLogger) {

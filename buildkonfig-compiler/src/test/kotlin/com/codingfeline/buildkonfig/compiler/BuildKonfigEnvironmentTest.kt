@@ -1,10 +1,12 @@
 package com.codingfeline.buildkonfig.compiler
 
 import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class BuildKonfigEnvironmentTest {
 
@@ -23,9 +25,7 @@ class BuildKonfigEnvironmentTest {
             ),
         )
 
-        val status = BuildKonfigEnvironment(data).generateConfigs(RecordingLogger())
-
-        assertThat(status).isInstanceOf(BuildKonfigEnvironment.CompilationStatus.Success::class.java)
+        BuildKonfigEnvironment(data).generateConfigs(RecordingLogger())
 
         val content = File(outputDir, "com/example/BuildKonfig.kt").readText()
         assertThat(content).contains("internal object BuildKonfig")
@@ -56,8 +56,7 @@ class BuildKonfigEnvironmentTest {
             ),
         )
 
-        val status = BuildKonfigEnvironment(data).generateConfigs(RecordingLogger())
-        assertThat(status).isInstanceOf(BuildKonfigEnvironment.CompilationStatus.Success::class.java)
+        BuildKonfigEnvironment(data).generateConfigs(RecordingLogger())
 
         val commonFile = File(commonDir, "com/example/BuildKonfig.kt")
         assertThat(commonFile.readText()).apply {
@@ -178,6 +177,50 @@ class BuildKonfigEnvironmentTest {
         val commonContent = File(commonDir, "com/example/BuildKonfig.kt").readText()
         assertThat(commonContent).contains("public val constField: String")
         assertThat(commonContent).doesNotContain("const val constField")
+    }
+
+    @Test
+    fun `a failure while writing the common object is thrown`() {
+        // A regular file where the package directory should be makes the write fail.
+        val blocked = tempFolder.newFile("commonMain")
+        val data = buildData(
+            commonConfig = configFile(
+                name = COMMON_SOURCESET_NAME,
+                platformType = PlatformType.common,
+                outputDirectory = blocked,
+                fields = listOf(stringField("foo", "bar")),
+            ),
+        )
+
+        assertThrows(IOException::class.java) {
+            BuildKonfigEnvironment(data).generateConfigs(RecordingLogger())
+        }
+    }
+
+    @Test
+    fun `a failure while writing a target actual object is thrown`() {
+        val commonDir = tempFolder.newFolder("commonMain")
+        val blocked = tempFolder.newFile("jvmMain")
+        val data = buildData(
+            commonConfig = configFile(
+                name = COMMON_SOURCESET_NAME,
+                platformType = PlatformType.common,
+                outputDirectory = commonDir,
+                fields = listOf(stringField("env", "default")),
+            ),
+            targetConfigs = listOf(
+                configFile(
+                    name = "jvmMain",
+                    platformType = PlatformType.jvm,
+                    outputDirectory = blocked,
+                    fields = listOf(stringField("env", "jvm")),
+                ),
+            ),
+        )
+
+        assertThrows(IOException::class.java) {
+            BuildKonfigEnvironment(data).generateConfigs(RecordingLogger())
+        }
     }
 
     private companion object {
