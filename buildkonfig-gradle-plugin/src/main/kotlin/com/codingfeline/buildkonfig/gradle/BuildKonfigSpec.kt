@@ -4,22 +4,11 @@ import com.codingfeline.buildkonfig.compiler.BuildKonfigLogger
 import com.codingfeline.buildkonfig.compiler.FieldSpec
 import com.codingfeline.buildkonfig.compiler.TargetConfig
 import com.codingfeline.buildkonfig.compiler.TargetName
-import org.gradle.api.file.Directory
-import org.gradle.api.provider.Provider
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Nested
 import java.io.Serializable
-
-data class TargetConfigSource(
-    val name: String,
-    val configFile: TargetConfigInput,
-    /**
-     * Wires the generated source directory into the appropriate Kotlin source set.
-     * Encapsulated as a callback so the call site does not need to know whether the
-     * underlying source set comes from a KMP target, a standalone Kotlin/JVM project,
-     * a standalone Kotlin/JS project, etc.
-     */
-    val registerSourceDir: (Provider<Directory>) -> Unit,
-)
 
 /**
  * Per-target task input. The output directory each target writes into is derived at task
@@ -31,10 +20,28 @@ data class TargetConfigInput(
     @get:Input val config: TargetConfig?,
 ) : Serializable
 
-fun BuildKonfigExtension.mergeConfigs(
+/**
+ * Task input for one generated object: its name, package, visibility, and the merged config of
+ * each source set it is written to.
+ */
+abstract class KonfigObjectInput {
+    @get:Input
+    abstract val packageName: Property<String>
+
+    @get:Input
+    abstract val objectName: Property<String>
+
+    @get:Input
+    abstract val exposeObject: Property<Boolean>
+
+    @get:Nested
+    abstract val targetConfigFiles: MapProperty<String, TargetConfigInput>
+}
+
+fun KonfigObjectDsl.mergeConfigs(
     logger: BuildKonfigLogger,
-    flavor: Flavor = DEFAULT_FLAVOR,
-    commonSourceSetName: String = COMMON_SOURCESET_NAME,
+    flavor: Flavor,
+    commonSourceSetName: String,
 ): Map<String, TargetConfig>? {
     if (!defaultConfigs.containsKey(DEFAULT_FLAVOR)) {
         logger.warn("BuildKonfig: non-flavored defaultConfigs is not provided. Skipping code generation.")

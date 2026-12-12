@@ -57,6 +57,20 @@ BuildKonfig is a Gradle plugin for Kotlin Multiplatform (KMP) projects that gene
 
 Tests are in `buildkonfig-gradle-plugin/src/test/kotlin/com/codingfeline/buildkonfig/gradle/`. They use JUnit 4 + Google Truth, and exercise the plugin via Gradle TestKit by building temporary projects with various DSL configurations. Key test classes cover: basic functionality, flavors, Kotlin DSL, HMPP, and const fields.
 
+### Checking that a refactor keeps the generated sources unchanged
+
+Compare what `sample` (Groovy) and `sample-kts` (Kotlin DSL, HMPP) generate on `master` and on the branch:
+
+1. Run `./gradlew publishAllPublicationsToTestMavenRepository -PRELEASE_SIGNING_ENABLED=false` and check that it succeeded.
+2. For each sample, delete `build/generated/source/buildkonfig`, then run `./gradlew -p <sample> generateBuildKonfig --rerun-tasks --no-configuration-cache` and copy the generated directory aside.
+3. Repeat for the other side and `diff -r` the two copies.
+
+Each of these guards against comparing stale output: a failed publish leaves the previous plugin in `build/localMaven` (the samples resolve version `+`), a reused configuration cache can skip the new plugin, and a failed generation leaves the previous files in place. To confirm which plugin was used, list the classes in the published `buildkonfig-gradle-plugin-<version>.jar` with `unzip -l` and look for a class the branch adds or removes.
+
+## Making changes
+
+- Clean up code the change touches, including code that is only moved to another file or class, when it needs cleanup. Do not skip it just because the cleanup is "out of scope" or the code was "moved unchanged". Skip it only when no cleanup is needed, and say why in the report.
+
 ## Code Style
 
 Kotlin official style (`kotlin.code.style=official` in gradle.properties).

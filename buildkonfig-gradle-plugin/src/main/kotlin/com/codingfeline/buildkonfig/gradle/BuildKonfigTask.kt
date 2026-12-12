@@ -9,6 +9,7 @@ import com.codingfeline.buildkonfig.compiler.TargetName
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
@@ -31,15 +32,6 @@ abstract class BuildKonfigTask : DefaultTask() {
         get() = VERSION
 
     @get:Input
-    abstract val packageName: Property<String>
-
-    @get:Input
-    abstract val objectName: Property<String>
-
-    @get:Input
-    abstract val exposeObject: Property<Boolean>
-
-    @get:Input
     abstract val hasJsTarget: Property<Boolean>
 
     @get:Input
@@ -54,7 +46,7 @@ abstract class BuildKonfigTask : DefaultTask() {
     abstract val commonSourceSetName: Property<String>
 
     @get:Nested
-    abstract val targetConfigFiles: MapProperty<String, TargetConfigInput>
+    abstract val konfigObjects: ListProperty<KonfigObjectInput>
 
     /**
      * Root directory beneath which per-source-set outputs live. Declared `@Internal`
@@ -70,7 +62,7 @@ abstract class BuildKonfigTask : DefaultTask() {
     abstract val outputDirectory: DirectoryProperty
 
     /**
-     * Per-source-set output directories — one entry per source set the merged config
+     * Per-source-set output directories — one entry per source set any generated object
      * resolves to (e.g. `build/generated/source/buildkonfig/commonMain`,
      * `.../jvmMain`). Each leaf matches the Kotlin source set's registered `srcDir`,
      * and is the cache-key + task-dependency surface for downstream consumers
@@ -96,23 +88,27 @@ abstract class BuildKonfigTask : DefaultTask() {
 
         val outputs = outputDirectories.get()
         val commonName = commonSourceSetName.get()
-        val resolvedConfigs = targetConfigFiles.get().mapValues { (name, input) ->
-            ResolvedTargetConfigFile(
-                targetName = input.targetName,
-                outputDirectory = outputs.getValue(name).asFile,
-                config = input.config,
+        val hasJsTarget = this.hasJsTarget.get()
+        val buildKonfigLogger = logger.toBuildKonfigLogger()
+        konfigObjects.get().forEach { konfigObject ->
+            val resolvedConfigs = konfigObject.targetConfigFiles.get().mapValues { (name, input) ->
+                ResolvedTargetConfigFile(
+                    targetName = input.targetName,
+                    outputDirectory = outputs.getValue(name).asFile,
+                    config = input.config,
+                )
+            }
+            val data = BuildKonfigData(
+                packageName = konfigObject.packageName.get(),
+                objectName = konfigObject.objectName.get(),
+                exposeObject = konfigObject.exposeObject.get(),
+                commonConfig = resolvedConfigs.getValue(commonName),
+                targetConfigs = resolvedConfigs.filter { it.key != commonName }.values.toList(),
+                hasJsTarget = hasJsTarget
             )
-        }
-        val data = BuildKonfigData(
-            packageName = packageName.get(),
-            objectName = objectName.get(),
-            exposeObject = exposeObject.get(),
-            commonConfig = resolvedConfigs.getValue(commonName),
-            targetConfigs = resolvedConfigs.filter { it.key != commonName }.values.toList(),
-            hasJsTarget = hasJsTarget.get()
-        )
 
-        BuildKonfigEnvironment(data).generateConfigs(logger.toBuildKonfigLogger())
+            BuildKonfigEnvironment(data).generateConfigs(buildKonfigLogger)
+        }
     }
 }
 
