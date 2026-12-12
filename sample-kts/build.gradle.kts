@@ -1,4 +1,5 @@
 import com.codingfeline.buildkonfig.compiler.FieldSpec
+import com.codingfeline.buildkonfig.gradle.Visibility
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -87,6 +88,25 @@ buildkonfig {
         }
         create("jsCommon") {
             buildConfigField(FieldSpec.Type.STRING, "target", "jsCommon")
+        }
+    }
+
+    konfigs {
+        register("SampleApiConfig") {
+            visibility = Visibility.PUBLIC
+            defaultConfigs {
+                buildConfigField(FieldSpec.Type.STRING, "baseUrl", "https://example.com")
+            }
+        }
+        register("SampleSecrets") {
+            defaultConfigs {
+                buildConfigField(FieldSpec.Type.STRING, "clientId", "common")
+            }
+            targetConfigs {
+                create("jvm") {
+                    buildConfigField(FieldSpec.Type.STRING, "clientId", "jvm")
+                }
+            }
         }
     }
 }

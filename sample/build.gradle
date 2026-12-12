@@ -1,3 +1,5 @@
+import com.codingfeline.buildkonfig.gradle.Visibility
+
 plugins {
     alias libs.plugins.kotlin.multiplatform
     id("com.codingfeline.buildkonfig") version "+"
@@ -80,6 +82,25 @@ buildkonfig {
         }
         jsCommon {
             buildConfigField 'STRING', 'target', 'jsCommon'
+        }
+    }
+
+    konfigs {
+        SampleApiConfig {
+            visibility = Visibility.PUBLIC
+            defaultConfigs {
+                buildConfigField 'STRING', 'baseUrl', 'https://example.com'
+            }
+        }
+        SampleSecrets {
+            defaultConfigs {
+                buildConfigField 'STRING', 'clientId', 'common'
+            }
+            targetConfigs {
+                jvm {
+                    buildConfigField 'STRING', 'clientId', 'jvm'
+                }
+            }
         }
     }
 }
