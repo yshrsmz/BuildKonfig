@@ -159,22 +159,12 @@ class BuildKonfigPluginNonKmpTest : BaseGradlePluginTest() {
         val runner = gradleRunner(projectDir)
 
         val firstRun = runner
-            .withArguments(
-                "generateBuildKonfig",
-                "--configuration-cache",
-                "--configuration-cache-problems=fail",
-                "--stacktrace",
-            )
+            .withArguments(configurationCacheArgs())
             .build()
         assertThat(firstRun.output).contains("Configuration cache entry stored")
 
         val secondRun = runner
-            .withArguments(
-                "generateBuildKonfig",
-                "--configuration-cache",
-                "--configuration-cache-problems=fail",
-                "--stacktrace",
-            )
+            .withArguments(configurationCacheArgs())
             .build()
         assertThat(secondRun.output).contains("Configuration cache entry reused")
     }
@@ -217,5 +207,61 @@ class BuildKonfigPluginNonKmpTest : BaseGradlePluginTest() {
         assertThat(content).contains("public val env: String = \"production\"")
         assertThat(content).doesNotContain("expect ")
         assertThat(content).doesNotContain("actual ")
+    }
+
+    @Test
+    fun `konfigs are generated into main on a Kotlin JVM project and compile`() {
+        buildFile.writeText(
+            """
+            |$jvmBuildFileHeader
+            |
+            |buildkonfig {
+            |   packageName = "com.sample"
+            |
+            |   defaultConfigs {
+            |       buildConfigField 'STRING', 'env', 'production'
+            |   }
+            |
+            |   konfigs {
+            |       ApiConfig {
+            |           defaultConfigs {
+            |               buildConfigField 'STRING', 'baseUrl', 'https://example.com'
+            |           }
+            |           targetConfigs {
+            |               jvm {
+            |                   buildConfigField 'STRING', 'baseUrl', 'https://jvm.example.com'
+            |               }
+            |           }
+            |       }
+            |   }
+            |}
+            """.trimMargin()
+        )
+
+        val srcDir = projectDir.newFolder("src", "main", "kotlin", "com", "sample")
+        File(srcDir, "Usage.kt").writeText(
+            """
+            package com.sample
+
+            fun describe(): String = BuildKonfig.env + ApiConfig.baseUrl
+            """.trimIndent()
+        )
+
+        val buildDir = projectDir.buildKonfigDir()
+
+        val result = gradleRunner(projectDir)
+            .withArguments("compileKotlin", "--stacktrace")
+            .build()
+            .assertBuildSuccessful()
+
+        assertThat(result.output).contains(
+            "BuildKonfig: targetConfigs of konfigs 'ApiConfig' are ignored in non-multiplatform projects"
+        )
+        assertThat(result.output).doesNotContain("BuildKonfig: targetConfigs are ignored")
+        assertThat(buildKonfigFile(buildDir, "main", "com.sample", objectName = "ApiConfig").readText())
+            .apply {
+                contains("internal object ApiConfig")
+                contains("public val baseUrl: String = \"https://example.com\"")
+            }
     }
 }

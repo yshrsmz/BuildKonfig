@@ -12,6 +12,7 @@ It currently supports embedding values from gradle file.
 - [Usage](#usage)
     - [Requirements](#requirements)
     - [Gradle Configuration](#gradle-configuration)
+    - [Multiple objects](#multiple-objects)
     - [Non-multiplatform projects](#non-multiplatform-projects)
     - [Product Flavor?](#product-flavor)
     - [Overwriting Values](#overwriting-values)
@@ -300,6 +301,104 @@ internal actual object BuildKonfig {
     actual val nullableField: String? = null
 }
 ```
+
+<a name="multiple-objects"/>
+
+### Multiple objects
+
+Register more objects in `konfigs` to split values by concern, for example a public object for values other modules use and an internal one for values that stay in the module. Each registered name becomes the name of a generated object.
+
+<details open>
+<summary>Kotlin DSL</summary>
+
+```kotlin
+import com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING
+import com.codingfeline.buildkonfig.gradle.Visibility
+
+buildkonfig {
+    packageName = "com.example.app"
+
+    konfigs {
+        register("ApiConfig") {
+            visibility = Visibility.PUBLIC
+
+            defaultConfigs {
+                buildConfigField(STRING, "baseUrl", "https://example.com")
+            }
+            defaultConfigs("dev") {
+                buildConfigField(STRING, "baseUrl", "https://dev.example.com")
+            }
+        }
+
+        register("ApiInternalConfig") {
+            defaultConfigs {
+                buildConfigField(STRING, "clientId", "common-client")
+            }
+            targetConfigs {
+                create("android") {
+                    buildConfigField(STRING, "clientId", "android-client")
+                }
+            }
+        }
+    }
+}
+```
+
+</details>
+
+<details>
+<summary>Groovy DSL</summary>
+
+```gradle
+import com.codingfeline.buildkonfig.gradle.Visibility
+
+buildkonfig {
+    packageName = 'com.example.app'
+
+    konfigs {
+        ApiConfig {
+            visibility = Visibility.PUBLIC
+
+            defaultConfigs {
+                buildConfigField 'STRING', 'baseUrl', 'https://example.com'
+            }
+            defaultConfigs('dev') {
+                buildConfigField 'STRING', 'baseUrl', 'https://dev.example.com'
+            }
+        }
+
+        ApiInternalConfig {
+            defaultConfigs {
+                buildConfigField 'STRING', 'clientId', 'common-client'
+            }
+            targetConfigs {
+                android {
+                    buildConfigField 'STRING', 'clientId', 'android-client'
+                }
+            }
+        }
+    }
+}
+```
+
+</details>
+
+Above configuration will generate `public object ApiConfig` in commonMain, and `internal expect object ApiInternalConfig` with an `actual` object for each target.
+
+Each object in `konfigs` takes the same `defaultConfigs` and `targetConfigs` blocks as the top-level `buildkonfig` block, plus:
+
+- `visibility` Set to `Visibility.PUBLIC` or `Visibility.INTERNAL`. Defaults to `Visibility.INTERNAL`. All fields of the object share it, so a value overridden for a flavor or a target never changes what other modules can see. In the Groovy DSL, import `Visibility` and assign the constant; assigning a string such as `'PUBLIC'` is deprecated by Gradle and fails in Gradle 10.
+- `packageName` Defaults to the top-level `packageName`.
+
+Rules:
+
+- Each object needs a `defaultConfigs` block without a flavor. Otherwise the build fails.
+- The selected flavor applies to every object, and each object decides on its own whether it needs `expect`/`actual`.
+- The top-level `defaultConfigs` is optional when `konfigs` has entries. If the top-level block defines no configs, only the objects in `konfigs` are generated.
+- Objects must have distinct package-qualified names, ignoring case, including the top-level object. Otherwise the build fails.
+
+> [!NOTE]
+> `internal` keeps a value out of other modules' APIs. It does not hide the value: it is still compiled into the binary.
 
 <a name="non-multiplatform-projects"/>
 

@@ -7,6 +7,7 @@ import com.codingfeline.buildkonfig.compiler.TargetConfig
 import com.codingfeline.buildkonfig.compiler.TargetConfigFile
 import com.codingfeline.buildkonfig.compiler.TargetName
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
@@ -74,6 +75,9 @@ abstract class BuildKonfigTask : DefaultTask() {
     @Suppress("unused")
     @TaskAction
     fun generateBuildKonfigFiles() {
+        val konfigObjects = konfigObjects.get()
+        requireDistinctObjectNames(konfigObjects)
+
         // Wipe the entire root so subdirectories from source sets that no longer appear in
         // [outputDirectories] (e.g. a target the user just removed) don't linger. The root
         // itself is `@Internal` — only the per-source-set leaves below participate in
@@ -90,7 +94,7 @@ abstract class BuildKonfigTask : DefaultTask() {
         val commonName = commonSourceSetName.get()
         val hasJsTarget = this.hasJsTarget.get()
         val buildKonfigLogger = logger.toBuildKonfigLogger()
-        konfigObjects.get().forEach { konfigObject ->
+        konfigObjects.forEach { konfigObject ->
             val resolvedConfigs = konfigObject.targetConfigFiles.get().mapValues { (name, input) ->
                 ResolvedTargetConfigFile(
                     targetName = input.targetName,
@@ -110,6 +114,25 @@ abstract class BuildKonfigTask : DefaultTask() {
             BuildKonfigEnvironment(data).generateConfigs(buildKonfigLogger)
         }
     }
+}
+
+/**
+ * Objects are written to `<source set>/<package path>/<object name>.kt`, so two objects whose
+ * package-qualified names are equal ignoring case would overwrite each other on a
+ * case-insensitive file system. Reject them before anything is written.
+ */
+private fun requireDistinctObjectNames(konfigObjects: List<KonfigObjectInput>) {
+    val collisions = konfigObjects
+        .map { "${it.packageName.get()}.${it.objectName.get()}" }
+        .groupBy { it.lowercase() }
+        .values
+        .filter { it.size > 1 }
+    if (collisions.isEmpty()) return
+
+    throw GradleException(
+        "BuildKonfig: generated objects must have distinct package-qualified names, ignoring case. " +
+            "Colliding: ${collisions.joinToString("; ") { it.joinToString(", ") }}"
+    )
 }
 
 /**

@@ -42,12 +42,7 @@ fun KonfigObjectDsl.mergeConfigs(
     logger: BuildKonfigLogger,
     flavor: Flavor,
     commonSourceSetName: String,
-): Map<String, TargetConfig>? {
-    if (!defaultConfigs.containsKey(DEFAULT_FLAVOR)) {
-        logger.warn("BuildKonfig: non-flavored defaultConfigs is not provided. Skipping code generation.")
-        return null
-    }
-
+): Map<String, TargetConfig> {
     val defaultConfig = mergeDefaultConfigs(logger, flavor, defaultConfigs)
 
     val targetConfigsByName = mergeTargetConfigs(logger, flavor, targetConfigs.mapValues { it.value.toList() })

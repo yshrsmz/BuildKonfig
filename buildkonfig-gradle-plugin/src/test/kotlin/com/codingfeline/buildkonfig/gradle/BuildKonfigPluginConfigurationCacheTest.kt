@@ -24,13 +24,6 @@ class BuildKonfigPluginConfigurationCacheTest : BaseGradlePluginTest() {
         |}
     """.trimMargin()
 
-    private val configurationCacheArgs = listOf(
-        "generateBuildKonfig",
-        "--configuration-cache",
-        "--configuration-cache-problems=fail",
-        "--stacktrace",
-    )
-
     @Test
     fun `generateBuildKonfig is compatible with Configuration Cache`() {
         buildFile.writeText(
@@ -60,14 +53,14 @@ class BuildKonfigPluginConfigurationCacheTest : BaseGradlePluginTest() {
 
         // First run: store the configuration cache entry.
         val firstRun = runner
-            .withArguments(configurationCacheArgs)
+            .withArguments(configurationCacheArgs())
             .build()
 
         assertThat(firstRun.output).contains("Configuration cache entry stored")
 
         // Second run: reuse the configuration cache entry.
         val secondRun = runner
-            .withArguments(configurationCacheArgs)
+            .withArguments(configurationCacheArgs())
             .build()
 
         assertThat(secondRun.output).contains("Configuration cache entry reused")
@@ -126,12 +119,7 @@ class BuildKonfigPluginConfigurationCacheTest : BaseGradlePluginTest() {
             .withGradleVersion("9.3.1")
 
         val firstRun = runner
-            .withArguments(
-                "compileKotlinJvm",
-                "--configuration-cache",
-                "--configuration-cache-problems=fail",
-                "--stacktrace",
-            )
+            .withArguments(configurationCacheArgs("compileKotlinJvm"))
             .build()
             .assertBuildSuccessful()
 
@@ -140,12 +128,7 @@ class BuildKonfigPluginConfigurationCacheTest : BaseGradlePluginTest() {
         assertThat(firstRun.task(":generateBuildKonfig")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
 
         val secondRun = runner
-            .withArguments(
-                "compileKotlinJvm",
-                "--configuration-cache",
-                "--configuration-cache-problems=fail",
-                "--stacktrace",
-            )
+            .withArguments(configurationCacheArgs("compileKotlinJvm"))
             .build()
             .assertBuildSuccessful()
 
@@ -192,7 +175,7 @@ class BuildKonfigPluginConfigurationCacheTest : BaseGradlePluginTest() {
         expectedAfter: String,
     ) {
         val buildDir = projectDir.buildKonfigDir()
-        val runner = gradleRunner(projectDir).withArguments(configurationCacheArgs)
+        val runner = gradleRunner(projectDir).withArguments(configurationCacheArgs())
 
         val firstRun = runner.build().assertBuildSuccessful()
         assertThat(firstRun.output).contains("Configuration cache entry stored")
