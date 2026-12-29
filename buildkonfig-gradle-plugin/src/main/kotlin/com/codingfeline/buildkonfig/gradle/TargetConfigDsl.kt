@@ -50,7 +50,7 @@ open class TargetConfigDsl @Inject constructor(
         value: String
     ) = registerField(FieldSpec(type, name, value, const = true))
 
-    @Deprecated("Use buildConfigField(type, name, value, nullable = true, const = true) instead")
+    @Deprecated("Use buildConfigField(type, name, value, nullable = true) instead. Nullable fields cannot be const.")
     @Suppress("unused")
     fun buildConfigConstNullableField(
         type: FieldSpec.Type,

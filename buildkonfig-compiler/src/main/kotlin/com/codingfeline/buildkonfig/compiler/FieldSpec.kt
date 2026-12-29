@@ -16,6 +16,9 @@ data class FieldSpec(
     init {
         require(name.isNotEmpty()) { "buildConfigField name must not be empty" }
         requireValidIdentifier("buildConfigField name", name)
+        require(!nullable || !const) {
+            "buildConfigField '$name' cannot be both nullable and const"
+        }
     }
 
     enum class Type(val _typeName: TypeName, val _template: String = "%L") {
