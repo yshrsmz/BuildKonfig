@@ -74,6 +74,17 @@ class BuildKonfigEnvironmentTest {
     }
 
     @Test
+    fun `nullable fields cannot be declared const`() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            FieldSpec(FieldSpec.Type.STRING, "label", "value", nullable = true, const = true)
+        }
+
+        assertThat(error).hasMessageThat().contains("label")
+        assertThat(error).hasMessageThat().contains("nullable")
+        assertThat(error).hasMessageThat().contains("const")
+    }
+
+    @Test
     fun `nullable and const fields are emitted with the right modifiers`() {
         val outputDir = tempFolder.newFolder("commonMain")
         val data = buildData(
