@@ -1071,4 +1071,33 @@ class BuildKonfigPluginFlavorTest : BaseGradlePluginTest() {
         assertThat(generateCommon("-Pbuildkonfig.flavor=release"))
             .contains("val stringValue: String = \"releaseDefaultValue\"")
     }
+
+    @Test
+    fun `an invalid value fails the build only for the flavor that generates it`() {
+        buildFile.writeText(
+            """
+            |$buildFileHeader
+            |
+            |buildkonfig {
+            |   packageName = "com.example"
+            |   defaultConfigs {
+            |       buildConfigField 'INT', 'buildNumber', '1'
+            |   }
+            |   defaultConfigs("release") {
+            |       buildConfigField 'INT', 'buildNumber', ''
+            |   }
+            |}
+            |
+            |$buildFileKMPConfig
+            """.trimMargin()
+        )
+
+        assertThat(generateCommon()).contains("val buildNumber: Int = 1")
+
+        val result = gradleRunner(projectDir)
+            .withArguments("generateBuildKonfig", "-Pbuildkonfig.flavor=release")
+            .buildAndFail()
+
+        assertThat(result.output).contains("buildConfigField 'buildNumber' has the value ''")
+    }
 }

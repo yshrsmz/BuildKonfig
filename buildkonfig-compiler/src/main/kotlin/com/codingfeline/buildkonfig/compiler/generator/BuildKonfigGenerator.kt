@@ -74,7 +74,7 @@ abstract class BuildKonfigGenerator(
             ) {
                 override fun generateProp(fieldSpec: FieldSpec): PropertySpec {
                     val spec = PropertySpec.builder(fieldSpec.name, fieldSpec.typeName)
-                        .initializer(fieldSpec.template, fieldSpec.value)
+                        .initializer(fieldSpec.initializer)
                         .addModifiers(*propertyModifiers.toTypedArray())
                     if (fieldSpec.const) {
                         spec.addModifiers(KModifier.CONST)
@@ -130,7 +130,7 @@ abstract class BuildKonfigGenerator(
             ) {
                 override fun generateProp(fieldSpec: FieldSpec): PropertySpec {
                     val spec = PropertySpec.builder(fieldSpec.name, fieldSpec.typeName)
-                        .initializer(fieldSpec.template, fieldSpec.value)
+                        .initializer(fieldSpec.initializer)
 
                     if (!fieldSpec.isTargetSpecific) {
                         spec.addModifiers(*propertyModifiers.toTypedArray())

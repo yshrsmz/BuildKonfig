@@ -261,6 +261,8 @@ buildkonfig {
 - `buildConfigField(type: String, name: String, value: String, nullable: Boolean = false, const: Boolean = false)` 
   - In addition to above method, this can configure `nullable` and `const` declarations.
 
+`INT`, `LONG`, `FLOAT` and `BOOLEAN` values are emitted as-is, so any Kotlin expression of that type works (e.g. `0xFF` or `60 * 1000`). `generateBuildKonfig` fails when a value it generates is blank or a literal of another type, such as `1.0` for `FLOAT` (write `1.0f`). It generates every target at once, so an invalid value in one of `targetConfigs` fails the build of the other targets too. Configs of flavors that are not selected are not checked.
+
 > [!NOTE]
 > When `targetConfigs` are present, BuildKonfig is generated as `expect`/`actual`. The K2 compiler (Kotlin 2.x)
 > does not allow `expect const val`, so the common-side declaration is emitted as plain `val` even if you set
