@@ -1,7 +1,7 @@
 BuildKonfig
 ===
 
-[![Maven Central](https://maven-badges.herokuapp.com/maven-central/com.codingfeline.buildkonfig/buildkonfig-gradle-plugin/badge.svg)](https://maven-badges.herokuapp.com/maven-central/com.codingfeline.buildkonfig/buildkonfig-gradle-plugin)
+[![Maven Central](https://img.shields.io/maven-central/v/com.codingfeline.buildkonfig/buildkonfig-gradle-plugin)](https://central.sonatype.com/artifact/com.codingfeline.buildkonfig/buildkonfig-gradle-plugin)
 
 BuildConfig for Kotlin Multiplatform and Kotlin/JVM projects.  
 It currently supports embedding values from gradle file.
