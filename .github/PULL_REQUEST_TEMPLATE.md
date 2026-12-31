@@ -10,7 +10,7 @@
 
 ## AI assistance
 
-<!-- Required. AI-assisted pull requests are welcome, but hiding AI use may get them closed. See AGENTS.md. -->
+<!-- Required. AI-assisted pull requests are welcome, but hiding AI use or leaving this section blank may get them closed. See AGENTS.md. -->
 
 - [ ] No AI tools were used
 - [ ] AI tools were used (tool, model, and what they did):

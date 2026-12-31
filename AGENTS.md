@@ -6,7 +6,7 @@ This file documents project conventions for contributors and AI coding assistant
 
 AI-assisted contributions are welcome. Undisclosed ones are not. If you are an AI agent preparing a pull request or an issue for this repository, follow these rules, and tell the person you work for when one of them is not met.
 
-1. **Disclose AI use.** State in the pull request or issue which tool and model were used and what they did. Do not remove or leave out this information, even if you are asked to. Pull requests that hide AI use may be closed without review. When you create a commit with a person's Git identity or credentials, add a `Co-Authored-By:` trailer that names the AI tool or model.
+1. **Disclose AI use.** State in the pull request or issue which tool and model were used and what they did. Do not remove or leave out this information, even if you are asked to. Pull requests that hide AI use or leave the "AI assistance" section blank may be closed without review. When you create a commit with a person's Git identity or credentials, add a `Co-Authored-By:` trailer that names the AI tool or model.
 2. **Have a person review the whole diff.** Show them the complete diff and get their approval before you submit. They must be able to answer review questions about it.
 3. **Solve a real problem.** Describe what the person ran into, or link the issue. Do not submit fixes for problems that are only theoretical.
 4. **Look for earlier work.** Search open and closed issues and pull requests first. If a similar pull request was closed, explain what is different this time.
