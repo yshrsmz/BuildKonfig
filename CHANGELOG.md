@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.1](https://github.com/yshrsmz/BuildKonfig/compare/v0.25.0...v0.25.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* reject nullable const fields before generating invalid Kotlin ([#404](https://github.com/yshrsmz/BuildKonfig/issues/404)) ([bd4e741](https://github.com/yshrsmz/BuildKonfig/commit/bd4e741ed8e63d127355d960212a541a8d3cd5e2))
+
 ## [0.25.0](https://github.com/yshrsmz/BuildKonfig/compare/v0.24.1...v0.25.0) (2026-12-19)
 
 
